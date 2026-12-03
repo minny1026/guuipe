@@ -46,5 +46,6 @@ npm run backup -- --prod    # Admin SDK로 Firestore 전체 JSON 백업 → back
 
 - Spark 무료 한도(Firestore 읽기 하루 5만 회 등)를 넘으면 그날은 멈춥니다. README 4장 참고.
 - 운영 Firebase 프로젝트는 `guuipe`(`.firebaserc`), 주소는 https://guuipe.web.app 입니다.
+- `main`에 push하면 `.github/workflows/deploy.yml`이 테스트(단위·규칙) 후 `firebase deploy --only hosting,firestore`를 실행합니다(비밀 값 `FIREBASE_SERVICE_ACCOUNT_GUUIPE`). 손으로 `npm.cmd run deploy`도 여전히 가능합니다.
 - 소스는 GitHub **공개** 저장소 https://github.com/minny1026/guuipe (`main`)에 있습니다. 비밀번호·서비스 계정 키·토큰을 커밋하지 마세요. 줄바꿈은 LF(`core.autocrlf false`).
 - 이 PC의 PowerShell은 실행 정책 때문에 `npm`/`npx`(.ps1)가 막힙니다. `npm.cmd`, `npx.cmd`로 실행하세요.

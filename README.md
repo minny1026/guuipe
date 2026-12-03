@@ -105,6 +105,25 @@ npm run deploy                 # 화면 + 보안 규칙 + 색인 배포
 - Google Cloud CLI가 있다면: `gcloud auth application-default login`
 - 또는 Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성 → 파일 경로를 `GOOGLE_APPLICATION_CREDENTIALS` 환경변수에 지정. **이 키 파일은 절대 공유하거나 폴더에 올리지 마세요.**
 
+### ⑤ GitHub에 push하면 자동 배포
+`.github/workflows/deploy.yml`이 `main`에 push될 때마다 **테스트(단위 + 보안 규칙) → 통과하면 배포**합니다. Pull Request에서는 테스트만 돌립니다. 진행 상황은 GitHub 저장소의 **Actions** 탭에서 봅니다.
+
+처음 한 번, GitHub에 배포용 열쇠(서비스 계정 키)를 넣어야 합니다.
+1. 이 폴더의 터미널에서 실행합니다.
+   ```powershell
+   npx.cmd firebase init hosting:github
+   ```
+   - 저장소를 물으면 `minny1026/guuipe`를 입력하고, 브라우저가 열리면 GitHub 권한을 허용합니다.
+   - 서비스 계정이 만들어지고 GitHub 비밀 값 **`FIREBASE_SERVICE_ACCOUNT_GUUIPE`**가 자동으로 등록됩니다(키 파일은 PC에 남지 않음).
+   - "build script" 질문과 "PR이 merge될 때 자동 배포" 질문은 모두 **N**(배포는 우리 워크플로가 함).
+   - 이 명령이 `.github/workflows/firebase-hosting-*.yml` 파일을 만들면 지워도 됩니다.
+2. 이 계정은 화면(Hosting) 배포 권한만 받으므로, 보안 규칙 배포 권한을 더해 줍니다.
+   [Google Cloud IAM](https://console.cloud.google.com/iam-admin/iam?project=guuipe)에서 `github-action-…@guuipe.iam.gserviceaccount.com` 줄의 연필(수정) → **다른 역할 추가**로 아래 3개를 넣고 저장:
+   - **Firebase 규칙 관리자**(Firebase Rules Admin)
+   - **Cloud Datastore 색인 관리자**(Cloud Datastore Index Admin)
+   - **서비스 사용량 소비자**(Service Usage Consumer)
+3. 저장소 **Actions** 탭 → "테스트와 배포" → **Run workflow**로 한 번 돌려 확인합니다.
+
 ---
 
 ## 4. 무료(Spark) 요금제 한도 — 꼭 확인

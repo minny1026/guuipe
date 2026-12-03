@@ -1,0 +1,66 @@
+# main에 push하면: 테스트(단위 + 보안 규칙) → 통과하면 Firebase에 배포(화면 + 보안 규칙 + 색인)
+# Pull Request에서는 테스트만 돌린다(배포 안 함).
+#
+# 필요한 GitHub 비밀 값(Settings → Secrets and variables → Actions)
+#   FIREBASE_SERVICE_ACCOUNT_GUUIPE : 배포용 서비스 계정 키(JSON). README "자동 배포" 참고.
+name: 테스트와 배포
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # Actions 탭에서 손으로 다시 배포할 때
+
+permissions:
+  contents: read
+
+# 배포가 겹치지 않게 한 번에 하나씩(진행 중인 배포는 취소하지 않음)
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6 # Firestore 에뮬레이터용
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: 에뮬레이터 내려받기 캐시
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - name: 단위 테스트(순위·상태 변환)
+        run: npm test
+      - name: 보안 규칙 테스트
+        run: npm run test:rules
+
+  deploy:
+    name: Firebase 배포
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Google Cloud 인증(서비스 계정)
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GUUIPE }}
+      - name: 배포(Hosting + Firestore 규칙·색인)
+        run: npx firebase deploy --only hosting,firestore --project guuipe --non-interactive --message "GitHub ${{ github.sha }}"
