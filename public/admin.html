@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>관리자 · 리그전 점수판</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+
+<!-- 로그인 -->
+<main id="loginView" class="band hidden">
+  <form class="login" id="loginForm" novalidate>
+    <h1 style="font-size:34px;margin-bottom:6px">관리자 로그인</h1>
+    <p class="muted" style="margin-top:0">점수를 입력하려면 로그인하세요.</p>
+    <label class="field">비밀번호<input id="lPw" type="password" autocomplete="current-password" required></label>
+    <p class="err-msg" id="lErr" role="alert"></p>
+    <button class="primary" type="submit" style="width:100%">로그인</button>
+    <p style="margin-top:18px;font-size:14px"><a href="/">← 점수판 목록</a></p>
+  </form>
+</main>
+
+<!-- 관리자 화면 -->
+<div id="appView" class="hidden">
+  <header class="court" style="padding:18px max(5vw,16px)">
+    <div class="wrap" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+      <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+        <h1 style="font-size:30px">리그전 관리자</h1>
+        <span class="sub" id="who" style="margin:0"></span>
+      </div>
+      <div class="status">
+        <span class="pill"><span class="dot" id="dot"></span><span id="sync">대기 중</span></span>
+        <a class="btn ghost" href="/" target="_blank" rel="noopener">점수판 목록</a>
+        <button class="ghost" id="logoutBtn" type="button">로그아웃</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="band">
+    <div class="wrap adm">
+      <aside class="side">
+        <button class="primary" id="newBtn" type="button" style="width:100%;margin-bottom:8px">+ 새 대회 만들기</button>
+        <div id="tList"></div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
+        <button class="item" id="accBtn" type="button"><b>계정 관리</b><span class="muted" style="font-size:13px">관리자 비밀번호 변경</span></button>
+      </aside>
+
+      <main>
+        <div id="emptyMain" class="empty">왼쪽에서 대회를 고르거나 새로 만들어 주세요.</div>
+
+        <!-- 새 대회 -->
+        <section id="createPanel" class="panel hidden">
+          <h3>새 대회 만들기</h3>
+          <form id="createForm" novalidate>
+            <div class="grid">
+              <label class="field">대회 이름<input id="cTitle" maxlength="60" placeholder="6학년 배드민턴 리그전" required></label>
+              <label class="field">부제목 (선택)<input id="cSub" maxlength="120" placeholder="A·B·C·D 리그 승점을 합친 반별 종합 순위"></label>
+            </div>
+            <div class="grid" style="margin-top:12px">
+              <label class="field">참가 팀 (한 줄에 하나, 2~16팀)<textarea id="cTeams" rows="4">1반
+2반
+3반
+4반</textarea></label>
+              <label class="field">리그 코드 (쉼표로 구분, 1~12개)<input id="cLeagues" value="A, B, C, D"></label>
+            </div>
+            <div class="grid" style="margin-top:12px">
+              <label class="field">승리 승점<input id="cW" type="number" min="0" max="20" value="3"></label>
+              <label class="field">무승부 승점<input id="cD" type="number" min="0" max="20" value="1"></label>
+              <label class="field">패배 승점<input id="cL" type="number" min="0" max="20" value="0"></label>
+              <label class="field">공개 상태<select id="cStatus"><option value="live">바로 공개(진행 중)</option><option value="draft">준비 중(관리자만)</option></select></label>
+            </div>
+            <label class="field" style="margin-top:12px">점수판 주소 (선택, 영문 소문자·숫자·하이픈)
+              <input id="cSlug" placeholder="badminton-6  →  /t/badminton-6"></label>
+            <p class="muted" style="font-size:14px">각 리그마다 모든 팀이 서로 한 번씩 경기하도록 대진표가 자동으로 만들어집니다.</p>
+            <p class="err-msg" id="cErr" role="alert"></p>
+            <div class="btns"><button type="button" id="cCancel">취소</button><button class="primary" type="submit">만들기</button></div>
+          </form>
+        </section>
+
+        <!-- 대회 편집 -->
+        <section id="editor" class="hidden">
+          <div class="tools">
+            <div class="grow"><h2 id="eTitle" style="margin:0;font-size:32px;line-height:1.1"></h2><span class="muted" id="eMeta" style="font-size:14px"></span></div>
+            <a class="btn" id="eView" target="_blank" rel="noopener">점수판 열기</a>
+            <button id="eQr" type="button">QR코드</button>
+            <button id="eCsv" type="button">CSV</button>
+          </div>
+          <div class="tabs" role="tablist">
+            <button role="tab" data-tab="score" aria-selected="true">점수 입력</button>
+            <button role="tab" data-tab="settings" aria-selected="false">대회 설정</button>
+            <button role="tab" data-tab="log" aria-selected="false">변경 기록</button>
+          </div>
+
+          <div data-pane="score">
+            <div class="court" style="border-radius:18px;padding:18px;margin-bottom:20px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap">
+                <strong>종합 순위</strong><span class="pill" id="eProg"></span>
+              </div>
+              <div class="board" id="eBoard"></div>
+              <div class="legend" id="eLegend"></div>
+            </div>
+            <p class="muted" style="font-size:14px;margin-top:0">점수를 넣고 잠시 기다리면 자동 저장되고, 모든 점수판 화면에 바로 반영됩니다. 두 칸을 모두 지우면 경기 결과가 취소됩니다.</p>
+            <div class="leagues" id="eLeagues"></div>
+          </div>
+
+          <div data-pane="settings" class="hidden">
+            <form class="panel" id="sForm" novalidate>
+              <h3>기본 정보</h3>
+              <div class="grid">
+                <label class="field">대회 이름<input id="sTitle" maxlength="60"></label>
+                <label class="field">부제목<input id="sSub" maxlength="120"></label>
+                <label class="field">공개 상태<select id="sStatus"><option value="live">진행 중(공개)</option><option value="finished">종료(공개)</option><option value="draft">준비 중(관리자만)</option></select></label>
+              </div>
+              <div class="grid" style="margin-top:12px">
+                <label class="field">승리 승점<input id="sW" type="number" min="0" max="20"></label>
+                <label class="field">무승부 승점<input id="sD" type="number" min="0" max="20"></label>
+                <label class="field">패배 승점<input id="sL" type="number" min="0" max="20"></label>
+              </div>
+              <p class="err-msg" id="sErr" role="alert"></p>
+              <div class="btns"><button class="primary" type="submit">저장</button></div>
+            </form>
+            <div class="panel">
+              <h3>팀 이름</h3>
+              <div class="grid" id="teamGrid"></div>
+            </div>
+            <div class="panel">
+              <h3>위험 구역</h3>
+              <p class="muted" style="margin-top:0">점수 초기화와 삭제는 되돌릴 수 없습니다. 먼저 위의 CSV 버튼으로 결과를 내려받아 두세요.</p>
+              <div class="btns" style="justify-content:flex-start">
+                <button class="danger" id="resetBtn" type="button">모든 점수 지우기</button>
+                <button class="danger" id="delBtn" type="button">대회 삭제</button>
+              </div>
+            </div>
+          </div>
+
+          <div data-pane="log" class="hidden">
+            <div class="panel scroll"><table class="log"><thead><tr><th>시각</th><th>관리자</th><th>내용</th></tr></thead><tbody id="logBody"></tbody></table></div>
+          </div>
+        </section>
+
+        <!-- 계정 -->
+        <section id="accPanel" class="hidden">
+          <form class="panel" id="pwForm" novalidate>
+            <h3>관리자 비밀번호 바꾸기</h3>
+            <p class="muted" style="margin-top:0">관리자들이 함께 쓰는 비밀번호입니다. 바꾸면 다른 선생님들께도 새 비밀번호를 알려 주세요.</p>
+            <div class="grid">
+              <label class="field">현재 비밀번호<input id="pCur" type="password" autocomplete="current-password"></label>
+              <label class="field">새 비밀번호 (8자 이상)<input id="pNew" type="password" autocomplete="new-password"></label>
+            </div>
+            <p class="err-msg" id="pErr" role="alert"></p>
+            <div class="btns"><button class="primary" type="submit">바꾸기</button></div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- 확인 대화상자 -->
+<div class="dlg" id="cfmDlg" role="dialog" aria-modal="true" aria-labelledby="cfmT">
+  <div class="box">
+    <p id="cfmT" style="margin-top:0"></p>
+    <div class="btns"><button type="button" id="cfmNo">취소</button><button type="button" class="danger" id="cfmYes">확인</button></div>
+  </div>
+</div>
+<!-- QR -->
+<div class="dlg" id="qrDlg" role="dialog" aria-modal="true" aria-labelledby="qrT">
+  <div class="box">
+    <h3 id="qrT" style="margin:0 0 12px">점수판 QR코드</h3>
+    <img id="qrImg" alt="점수판 주소 QR코드" width="640" height="640">
+    <p class="muted" id="qrUrl" style="word-break:break-all;font-size:14px"></p>
+    <p class="muted" style="font-size:13px">이미지를 길게 누르거나 오른쪽 클릭해 저장하면 인쇄할 수 있어요.</p>
+    <div class="btns"><button type="button" id="qrClose" class="primary">닫기</button></div>
+  </div>
+</div>
+
+<script type="module" src="/js/admin.js"></script>
+</body>
+</html>

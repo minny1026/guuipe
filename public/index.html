@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리그전 점수판</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<section class="band court">
+  <div class="wrap top" style="margin:0 auto">
+    <div>
+      <h1>리그전 점수판</h1>
+      <p class="sub">진행 중인 대회를 눌러 실시간 순위를 보세요.</p>
+    </div>
+    <a class="btn ghost" href="/admin">관리자</a>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap">
+    <div class="cards" id="list"><div class="empty">불러오는 중…</div></div>
+  </div>
+</section>
+<script type="module" src="/js/index.js"></script>
+</body>
+</html>

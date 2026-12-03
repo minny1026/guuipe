@@ -1,0 +1,125 @@
+rules_version = '2';
+
+// 리그전 점수판 보안 규칙
+// - 누구나: 공개된(준비 중이 아닌) 대회와 경기를 읽을 수 있다.
+// - 관리자(admins/{uid} 문서가 있는 로그인 사용자)만: 쓰기, 준비 중 대회 읽기, 변경 기록 읽기.
+// - admins 컬렉션은 클라이언트에서 절대 쓸 수 없다(Firebase 콘솔이나 scripts/create-admin.js로만 등록).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isPublic(slug) {
+      return get(/databases/$(database)/documents/tournaments/$(slug)).data.status != 'draft';
+    }
+
+    function pts(v) {
+      return v is int && v >= 0 && v <= 20;
+    }
+    function validPoints(p) {
+      return p is map && p.keys().hasAll(['win', 'draw', 'loss']) && p.keys().hasOnly(['win', 'draw', 'loss'])
+        && pts(p.win) && pts(p.draw) && pts(p.loss)
+        && p.win >= 1 && p.win >= p.draw && p.draw >= p.loss;
+    }
+    function validTournament(d) {
+      return d.keys().hasAll(['title', 'subtitle', 'status', 'points', 'teams', 'leagues', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'subtitle', 'status', 'points', 'teams', 'leagues', 'matches', 'lastMatch', 'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 60
+        && d.subtitle is string && d.subtitle.size() <= 120
+        && d.status in ['draft', 'live', 'finished']
+        && validPoints(d.points)
+        && d.teams is list && d.teams.size() >= 2 && d.teams.size() <= 16
+        && d.leagues is list && d.leagues.size() >= 1 && d.leagues.size() <= 12
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+
+    function score(v) {
+      return v is int && v >= 0 && v <= 999;
+    }
+    function validScore(d) {
+      // 무승부 없음: 두 점수가 같으면 거부
+      return (d.homeScore == null && d.awayScore == null)
+        || (score(d.homeScore) && score(d.awayScore) && d.homeScore != d.awayScore);
+    }
+    // 경기 하나의 점수 변경: 대진(리그·라운드·팀)은 그대로, 점수와 수정 시각만
+    function validMatchChange(b, a) {
+      return a is map
+        && a.keys().hasOnly(['league', 'round', 'seq', 'home', 'away', 'homeScore', 'awayScore', 'updatedAt'])
+        && a.league == b.league && a.round == b.round && a.seq == b.seq && a.home == b.home && a.away == b.away
+        && validScore(a) && a.updatedAt == request.time;
+    }
+    // 대회 문서 안 matches 맵의 변경 검사
+    function validMatchesUpdate(before, after) {
+      // 예전 구조(하위 문서)에서 처음 옮겨 올 때는 맵을 새로 넣는다
+      return !('matches' in before)
+        ? (!('matches' in after) || after.matches is map)
+        : ('matches' in after && after.matches is map
+          // 경기를 더하거나 빼지 못한다
+          && after.matches.keys().hasAll(before.matches.keys())
+          && after.matches.keys().hasOnly(before.matches.keys())
+          && matchesChanged(before.matches, after, after.matches.diff(before.matches).affectedKeys()));
+    }
+    // 경기 하나만 바뀌면(점수 입력) 그 경기를 자세히 검사한다. 규칙에서는 바뀐 키를 꺼낼 수 없으므로
+    // 화면이 바꾼 경기 ID를 lastMatch에 함께 보내고, 정말 그 경기만 바뀌었는지 확인한다.
+    // 여러 경기를 한 번에 바꾸는 것(모든 점수 지우기)은 하나씩 검사할 수 없어 관리자에게만 허용하고 화면에서 검사한다.
+    function matchesChanged(b, d, changed) {
+      return changed.size() == 0
+        || (changed.size() == 1 && ('lastMatch' in d) && d.lastMatch is string
+            && changed.hasOnly([d.lastMatch]) && validMatchChange(b[d.lastMatch], d.matches[d.lastMatch]))
+        || changed.size() > 1;
+    }
+
+    // 관리자 명단: 자기 문서만 읽을 수 있고(로그인 직후 권한 확인용), 쓰기는 금지
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /tournaments/{slug} {
+      allow read: if resource.data.status != 'draft' || isAdmin();
+      allow create: if isAdmin()
+        && slug.matches('^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$')
+        && validTournament(request.resource.data)
+        && request.resource.data.matches is map
+        && request.resource.data.matches.size() >= 1 && request.resource.data.matches.size() <= 1440
+        && request.resource.data.createdAt == request.time;
+      // 팀 수와 리그 구성은 만든 뒤 바꿀 수 없다(경기 대진이 그것으로 만들어졌기 때문)
+      allow update: if isAdmin()
+        && validTournament(request.resource.data)
+        && request.resource.data.leagues == resource.data.leagues
+        && request.resource.data.teams.size() == resource.data.teams.size()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validMatchesUpdate(resource.data, request.resource.data);
+      allow delete: if isAdmin();
+
+      // 예전 구조의 경기 하위 문서: 읽기(옮기기 전 표시·옮기기)와 지우기(옮긴 뒤 정리)만
+      match /matches/{matchId} {
+        allow read: if isPublic(slug) || isAdmin();
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 변경 기록: 관리자만 남기고 읽는다. 고치거나 지울 수 없다(대회를 지워도 기록은 남음).
+    match /auditLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll(['tournament', 'action', 'detail', 'uid', 'at'])
+        && request.resource.data.keys().hasOnly(['tournament', 'action', 'detail', 'uid', 'at'])
+        && request.resource.data.tournament is string
+        && request.resource.data.action is string && request.resource.data.action.size() <= 40
+        && request.resource.data.detail is map
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
+
+    // 그 밖의 모든 경로는 막는다
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
